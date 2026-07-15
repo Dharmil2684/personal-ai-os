@@ -86,8 +86,8 @@ class Settings(BaseSettings):
     # These are defaults. Individual agents can override per-request.
     default_provider: str = Field("gemini", description="Which LLM provider to use by default")
     default_model: str = Field(
-        "gemini-1.5-flash",
-        description="Default model — Flash is fast and free, Pro is more capable",
+        "gemini-2.0-flash",
+        description="Default model — 2.0 Flash is fast, free and supports long context",
     )
     embedding_model: str = Field(
         "models/text-embedding-004",
