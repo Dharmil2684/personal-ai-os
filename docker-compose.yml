@@ -1,0 +1,45 @@
+# ==============================================================================
+# docker-compose.yml — Local Development Environment
+# ==============================================================================
+#
+# WHY THIS EXISTS:
+#   In production we use Supabase (managed PostgreSQL in the cloud).
+#   But for local development, spinning up a local Postgres container means:
+#   - No internet required to develop
+#   - No risk of corrupting production data
+#   - Faster queries (local network vs internet)
+#   - You can reset the DB instantly with `docker compose down -v`
+#
+# HOW TO USE:
+#   Start:   docker compose up -d
+#   Stop:    docker compose down
+#   Reset:   docker compose down -v   (destroys all data, starts fresh)
+#   Logs:    docker compose logs -f postgres
+#
+# IMPORTANT: This is for LOCAL DEV ONLY.
+# Production always uses Supabase. Never run this in production.
+#
+# ==============================================================================
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16   # Official pgvector image — includes the extension
+    container_name: personal_ai_os_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: localdev
+      POSTGRES_DB: personal_ai_os
+    ports:
+      - "5432:5432"   # Accessible at localhost:5432
+    volumes:
+      - postgres_data:/var/lib/postgresql/data  # Data persists between restarts
+      - ./db/migrations:/docker-entrypoint-initdb.d  # Auto-runs SQL on first start
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+    driver: local
