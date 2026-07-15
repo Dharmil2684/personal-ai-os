@@ -137,6 +137,7 @@ Personal AI Ecosystem/
 │
 ├── docker-compose.yml     ← Local postgres+pgvector for dev (port 5432)
 ├── INFRA_SETUP.md         ← Setup guide (all API keys, Discord, Supabase steps)
+├── PROJECT_CONTEXT.md     ← This file — resume point for new sessions
 ├── .env.example           ← Template with descriptions for every variable
 └── pyproject.toml         ← uv project (Python 3.11+, all deps)
 ```
@@ -183,6 +184,33 @@ Personal AI Ecosystem/
 | Graceful Degradation | `registry.rerank()` fallback scores |
 | asyncio.to_thread | `providers/gemini.py` embed calls |
 | API Mocking | `tests/unit/test_providers.py` |
+
+---
+
+## Learning Log (AI Engineering Concepts)
+
+This section tracks what was actually learned each day — not just what was built.
+
+### Day 1 Concepts
+- **Pydantic Settings** — type-safe config with validation at startup; `Field(...)` = required
+- **Exception hierarchy** — why `except Exception` is bad; typed exceptions enable precise handling
+- **structlog** — structured (key=value) logging vs unstructured strings; JSON in prod
+- **Pydantic models** — data validation, serialization, why `model_validate()` not `__init__()`
+- **pgvector** — vector similarity search in PostgreSQL; `<=>` cosine distance operator
+- **uv** — modern Python package manager replacing pip/poetry; lockfile-based
+
+### Day 2 Concepts
+- **Python Protocol vs ABC** — structural typing (shape-based) vs nominal typing (inheritance-based); `@runtime_checkable` enables `isinstance()` checks
+- **Adapter Pattern** — each provider adapter translates its native API to our uniform interface
+- **Anti-Corruption Layer** — SDK exceptions mapped to our types at the adapter boundary; agents never see third-party errors
+- **Facade Pattern** — `registry` hides all provider complexity behind one object
+- **Failover chain** — try A → B → C → raise; simplified circuit breaker pattern
+- **Embedding consistency invariant** — why you can NEVER mix embedding models in the same pgvector column
+- **RETRIEVAL_DOCUMENT vs RETRIEVAL_QUERY** — Gemini uses different internal optimizations per task type; wrong type = worse recall
+- **`asyncio.to_thread`** — run synchronous blocking code in a thread pool without freezing the event loop
+- **API mocking** — `unittest.mock.AsyncMock` + `patch()` replaces real APIs in tests; no network calls, no API quota used
+- **SDK deprecation handling** — mid-session migrated `google-generativeai` → `google-genai`; Client-based vs global configure()
+- **OpenAI-compatible API standard** — Groq, OpenRouter, and many providers share the same `/v1/chat/completions` format
 
 ---
 
