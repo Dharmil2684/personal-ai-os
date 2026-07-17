@@ -245,6 +245,17 @@ Personal AI Ecosystem/
 - `core/config.py` — default model updated to `gemini-2.0-flash`
 - **22/22 tests passed**
 
+### Day 3 — Discord Bot Foundation ✅ (2026-07-17)
+- `bot/client.py` — NexusBot class (discord.py 2.x async context manager)
+- `bot/personas.py` — System prompt personas for all 6 agents (Shikamaru, Edward, Korosensei, Senku, Morgans, Robin)
+- `bot/router.py` — Channel-to-agent routing dict with fallback to Shikamaru
+- `bot/memory.py` — WorkingMemory: fetches last 20 msgs, token budget 3000 tokens
+- `bot/cogs/conversation.py` — on_message natural chat handler with 2000-char chunking
+- `bot/cogs/commands.py` — !ask, !status, !agents, !nexus prefix commands
+- `main.py` — Async entry point (`uv run python main.py`)
+- `tests/unit/test_bot.py` — 36 tests: router, personas, token estimation, working memory
+- **76/76 total tests passed** (36 new + 40 existing)
+
 ---
 
 ## Day-by-Day Roadmap
@@ -253,11 +264,11 @@ Personal AI Ecosystem/
 |---|---|---|
 | ✅ 1 | Foundation: config, types, logging, exceptions, DB schema | Pydantic Settings, structlog, typed exceptions |
 | ✅ 2 | LLM Provider abstraction: Gemini, Groq, OpenRouter adapters + registry | Python Protocol, adapter pattern, failover, API mocking |
-| ⬜ 3 | Discord bot skeleton, `!ask` works end-to-end | discord.py, WebSocket vs webhook, slash commands |
+| ✅ 3 | Discord bot: Nexus online, natural chat, !commands, working memory | Cogs, on_message, token budgeting, async generator mocking |
 | ⬜ 4 | Memory foundation (Robin) — pgvector store + retrieval | pgvector, embeddings, semantic search, CRUD |
-| ⬜ 5 | Orchestrator + Planner (Shikamaru/Subaru) — `/plan today` works | Intent classification, structured output, asyncio |
-| ⬜ 6 | Learning Agent (Izuku) — `/learn`, `/quiz`, `/revise` | Prompt engineering, context injection |
-| ⬜ 7 | Research Agent (Hermione) — `/research` | Tool calling basics |
+| ⬜ 5 | Orchestrator + Planner (Shikamaru) — `/plan today` works | Intent classification, structured output, asyncio |
+| ⬜ 6 | Learning Agent (Korosensei) — `/learn`, `/quiz`, `/revise` | Prompt engineering, context injection |
+| ⬜ 7 | Research Agent (Senku) — `/research` | Tool calling basics |
 | ⬜ 8 | Coding Agent (Edward) — `/review`, `/debug` | Multi-turn context management |
 | ⬜ 9 | News Agent — daily auto-posts | Cron jobs, stateless agents |
 | ⬜ 10+ | RAG, MCP, evaluation, observability, fine-tuning | Ongoing as concepts are learned |
@@ -288,6 +299,19 @@ Personal AI Ecosystem/
 - **SDK deprecation handling** — mid-session migrated `google-generativeai` → `google-genai`; Client-based vs global `configure()`; how to read deprecation warnings
 - **OpenAI-compatible API standard** — Groq, OpenRouter, and many providers share the same `/v1/chat/completions` format; httpx calls teach the underlying protocol
 
+### Day 3 Concepts
+- **discord.py Cogs** — modular bot controllers (like MVC controllers); `ConversationCog` = natural chat, `CommandsCog` = structured commands
+- **`on_message` vs Commands** — `on_message` fires on every message; commands fire on prefix; both coexist in separate Cogs
+- **The Infinite Loop Problem** — bots see their own messages; `if message.author.bot: return` is ALWAYS the first guard in `on_message`
+- **`setup_hook` vs `on_ready`** — `setup_hook()` = one-time async init before connecting; `on_ready()` = fires on connect AND reconnects; never put one-time setup in `on_ready`
+- **Discord Intents** — must declare which events to receive; `message_content=True` needed to read message text; missing intent = silently missing events
+- **`async with channel.typing()`** — shows typing indicator during LLM generation; auto-starts and stops with the block
+- **Context Window Assembly** — layered prompt: system_prompt → long-term memories → short-term history → current message; newest content at the end (LLMs attend more to recent context)
+- **Token Budgeting** — 1 token ≈ 4 chars; budget per layer prevents prompt explosion; reserve space for Day 4 memories
+- **Discord 2000-char limit** — messages silently fail above 2000 chars; chunking on newline boundaries preserves readability
+- **Async generator mocking** — `channel.history()` is `async for`; mock with `async def fake_history(): yield msg` pattern
+- **System prompts as personas** — no fine-tuning needed; same Gemini model becomes Edward or Korosensei purely through system prompt
+
 ---
 
 ## Key Patterns Implemented
@@ -305,6 +329,10 @@ Personal AI Ecosystem/
 | Graceful Degradation | `registry.rerank()` fallback scores |
 | asyncio.to_thread | `providers/gemini.py` embed calls |
 | API Mocking | `tests/unit/test_providers.py` |
+| Cog Architecture (MVC) | `bot/cogs/conversation.py`, `bot/cogs/commands.py` |
+| Channel Routing (Router Pattern) | `bot/router.py` |
+| Token Budget Assembly | `bot/memory.py` |
+| Persona via System Prompt | `bot/personas.py` |
 
 ---
 
@@ -340,6 +368,9 @@ uv run pytest tests/unit/test_providers.py -v
 # Local postgres for DB work (mirrors Supabase locally)
 docker-compose up -d
 docker-compose down
+
+# Start the Nexus Discord bot
+uv run python main.py
 
 # Lint + format
 uv run ruff check .
