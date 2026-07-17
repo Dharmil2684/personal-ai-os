@@ -59,7 +59,7 @@ class Settings(BaseSettings):
     )
 
     # ── Application ────────────────────────────────────────────────────────
-    app_name: str = Field("Personal AI OS", description="Human-readable app name")
+    app_name: str = Field("Nexus", description="Human-readable app name")
     environment: Environment = Field(
         Environment.DEVELOPMENT, description="Deployment environment"
     )

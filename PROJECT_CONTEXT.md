@@ -1,4 +1,4 @@
-# Personal AI OS — Session Context File
+# Nexus — Session Context File
 > **Last Updated:** Day 2 complete (15 July 2026)  
 > **Purpose:** Resume from here if chat context is lost. Read this first.
 
@@ -153,7 +153,7 @@ Copy-Item .env.example .env
 
 ### Step 4 — Create Discord Application (before Day 3)
 1. Go to [discord.com/developers/applications](https://discord.com/developers/applications)
-2. Click **New Application** → name it `Personal AI OS`
+2. Click **New Application** → name it `Nexus`
 3. Go to **Bot** tab → click **Add Bot**
 4. Under **Privileged Gateway Intents**, enable:
    - Server Members Intent

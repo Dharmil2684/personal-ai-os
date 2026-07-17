@@ -1,7 +1,7 @@
 [project]
-name = "personal-ai-os"
+name = "nexus"
 version = "0.1.0"
-description = "A modular, production-quality, multi-agent AI system and learning platform."
+description = "Nexus: A modular, production-quality, multi-agent AI system and learning platform."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

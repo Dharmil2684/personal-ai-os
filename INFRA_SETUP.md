@@ -1,4 +1,4 @@
-# Infrastructure Setup Guide — Personal AI OS
+# Infrastructure Setup Guide — Nexus
 
 This guide walks you through setting up all the cloud infrastructure (Google Gemini, Supabase, and Discord) to run the ecosystem, obtain all secrets for your `.env` file, and prepare the database.
 
@@ -71,7 +71,7 @@ For your Discord interface, logs, and system telemetry, our agents are named aft
 
 ### Phase 3: Discord Bot Setup
 1. Go to the **[Discord Developer Portal](https://discord.com/developers/applications)**.
-2. Click **New Application** (top right) and name it `Personal AI OS`.
+2. Click **New Application** (top right) and name it `Nexus`.
 3. In the left menu, select **Bot**.
 4. Scroll down to **Privileged Gateway Intents** and enable:
    * **Server Members Intent**
