@@ -45,14 +45,12 @@
 
 ## Agent Roster (Anime Names)
 
-| Agent | Anime Character | Role |
-|---|---|---|
-| **Orchestrator** | **Shikamaru** (Naruto) | Routes commands to the right agent |
-| **Memory Agent** | **Robin** (One Piece) | Stores/retrieves memories from pgvector |
-| **Research Agent** | **Hermione** (Harry Potter) | Web search + news digest |
-| **Coding Agent** | **Edward** (FMA) | Code help, snippets, explanations |
-| **Daily Planner** | **Subaru** (Re:Zero) | Daily summaries, task planning |
-| **Learning Agent** | **Izuku** (My Hero Academia) | Summarizes AI papers + learning logs |
+| **Orchestrator / Planner** | **Shikamaru** (Naruto) | Strategic roadmap scheduling. Runs in `#planner`. |
+| **Research Agent** | **Senku** (Dr. Stone) | Paper search, GitHub crawling. Runs in `#papers` & `#github`. |
+| **Learning Agent** | **Korosensei** (Assassination Classroom) | Explanations, lessons, quizzes. Runs in `#learning` & `#revision`. |
+| **Coding Agent** | **Edward** (FMA) | Code generation, refactoring. Runs in `#coding` & `#review`. |
+| **News Agent** | **Morgans** (One Piece) | "BIG NEWS!" Daily automated updates. Runs in `#ai-news`. |
+| **Memory Agent** | **Robin** (One Piece) | Deciphering and querying historical embeddings. |
 
 ---
 
