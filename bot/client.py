@@ -36,6 +36,9 @@ from discord.ext import commands
 
 from core.config import settings
 from core.logging import get_logger
+from memory.db import close_db, connect_db
+from memory.retriever import MemoryRetriever
+from memory.store import MemoryStore
 
 log = get_logger("nexus_bot")
 
@@ -66,23 +69,40 @@ class NexusBot(commands.Bot):
             help_command=None,
         )
 
+        # These are initialized in setup_hook() after the event loop is running.
+        # We declare them here so type checkers know they exist on the object.
+        self.memory_store: MemoryStore | None = None
+        self.memory_retriever: MemoryRetriever | None = None
+
     async def setup_hook(self) -> None:
         """
         Called once after __init__, before connecting to Discord.
 
-        Load all Cogs here. Each load_extension() call:
-        1. Imports the module at the given path
-        2. Calls its setup(bot) function
-        3. Registers the Cog with the bot
-
-        If a Cog fails to load, the bot will raise and stop.
-        This is intentional — better to crash clearly than to run silently broken.
+        Load all Cogs and initialize infrastructure here.
+        Order matters: DB must be ready before Cogs that use it.
         """
-        cogs = [
-            "bot.cogs.conversation",   # Natural channel-based chat
-            "bot.cogs.commands",       # Prefix commands (!ask, !status, etc.)
-        ]
+        # Initialize the DB connection pool (if DATABASE_URL is configured)
+        if settings.database_url:
+            try:
+                await connect_db()
+                self.memory_store = MemoryStore()
+                self.memory_retriever = MemoryRetriever()
+                log.info("memory_layer_ready")
+            except Exception as exc:
+                # DB failure is non-fatal in dev — bot works without memory.
+                # In production, you'd want this to be fatal.
+                log.warning("memory_layer_unavailable", error=str(exc))
+        else:
+            log.warning(
+                "database_url_not_set",
+                detail="Memory features (Robin) will be disabled.",
+            )
 
+        # Load Cogs — pass retriever and store so they can inject context
+        cogs = [
+            "bot.cogs.conversation",
+            "bot.cogs.commands",
+        ]
         for cog in cogs:
             await self.load_extension(cog)
             log.info("cog_loaded", cog=cog)
@@ -115,7 +135,19 @@ class NexusBot(commands.Bot):
         print(f"\n⚡ Nexus is online as {self.user}")
         print(f"   Connected to {len(self.guilds)} server(s)")
         print(f"   Model: {settings.default_model}")
+        print(f"   Memory: {'enabled' if self.memory_retriever else 'disabled (no DATABASE_URL)'}")
         print(f"   Environment: {settings.environment.value}\n")
+
+    async def close(self) -> None:
+        """
+        Called when the bot is shutting down.
+
+        Override close() to clean up resources before disconnecting.
+        Always call super().close() — it handles WebSocket cleanup.
+        """
+        await close_db()
+        log.info("nexus_shutdown")
+        await super().close()
 
     async def on_error(self, event_method: str, *args, **kwargs) -> None:
         """

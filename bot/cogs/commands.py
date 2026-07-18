@@ -33,7 +33,8 @@ from bot import personas, router
 from core.config import settings
 from core.exceptions import ProviderError
 from core.logging import get_logger
-from core.types import AgentName, Message, MessageRole, ModelConfig
+from core.types import AgentName, Message, MessageRole, MemoryCategory, ModelConfig
+from memory.store import MemoryStore
 from providers.registry import registry
 
 log = get_logger("commands_cog")
@@ -185,6 +186,87 @@ class CommandsCog(commands.Cog):
             color=discord.Color.blurple(),
         )
         await ctx.send(embed=embed)
+    @commands.command(name="remember", help="Save something to Robin's long-term memory.")
+    async def remember(self, ctx: commands.Context, *, text: str) -> None:
+        """
+        Save a piece of text to Robin's long-term semantic memory.
+
+        Usage:
+            !remember asyncpg uses $1 $2 not %s for parameterized queries
+            !remember I prefer black formatter over autopep8
+            !remember RAG = Retrieval Augmented Generation
+
+        The saved memory will be automatically surfaced by Robin when relevant
+        topics come up in future conversations. This is Layer 2 of the context.
+        """
+        store: MemoryStore | None = getattr(self.bot, "memory_store", None)
+        if store is None:
+            await ctx.reply(
+                "⚠️ Memory is not available (DATABASE_URL not configured).",
+                mention_author=False,
+            )
+            return
+
+        async with ctx.typing():
+            try:
+                entry = await store.save(
+                    content=text,
+                    category=MemoryCategory.NOTE,
+                    metadata={"saved_by": str(ctx.author.id), "channel": ctx.channel.name},
+                )
+                await ctx.reply(
+                    f"📁 **Robin saved it.**\n> {text[:100]}{'...' if len(text) > 100 else ''}\n"
+                    f"ID: `{str(entry.id)[:8]}...` | Category: `{entry.category.value}`",
+                    mention_author=False,
+                )
+            except Exception as exc:
+                log.error("remember_command_failed", error=str(exc))
+                await ctx.reply("⚠️ Failed to save memory. Try again.", mention_author=False)
+
+    @commands.command(name="memories", help="Show Robin's most recent memories.")
+    async def memories(self, ctx: commands.Context, limit: int = 10) -> None:
+        """
+        Display the most recently saved memories.
+
+        Usage:
+            !memories       — shows last 10 memories
+            !memories 5     — shows last 5 memories
+        """
+        store: MemoryStore | None = getattr(self.bot, "memory_store", None)
+        if store is None:
+            await ctx.reply(
+                "⚠️ Memory is not available (DATABASE_URL not configured).",
+                mention_author=False,
+            )
+            return
+
+        async with ctx.typing():
+            try:
+                entries = await store.list_recent(limit=min(limit, 20))
+                total = await store.count()
+
+                if not entries:
+                    await ctx.reply("📁 Robin has no memories yet. Use `!remember <text>` to save some!", mention_author=False)
+                    return
+
+                embed = discord.Embed(
+                    title=f"📁 Robin's Memory Bank ({total} total)",
+                    color=discord.Color.blurple(),
+                )
+
+                for entry in entries:
+                    date_str = entry.created_at.strftime("%Y-%m-%d")
+                    embed.add_field(
+                        name=f"`{str(entry.id)[:8]}` | {entry.category.value} | {date_str}",
+                        value=entry.content[:200],
+                        inline=False,
+                    )
+
+                await ctx.send(embed=embed)
+
+            except Exception as exc:
+                log.error("memories_command_failed", error=str(exc))
+                await ctx.reply("⚠️ Failed to fetch memories.", mention_author=False)
 
 
 async def setup(bot: commands.Bot) -> None:

@@ -152,10 +152,12 @@ class ConversationCog(commands.Cog):
         """
         async with message.channel.typing():
             try:
-                # Step 1: Get recent channel history (working memory)
+                # Step 1: Get recent channel history + long-term memories
+                # Pass the bot's retriever so Layer 2 memories are injected
                 history: list[Message] = await working_memory_module.get_working_memory(
                     channel=message.channel,
                     current_message=message,
+                    retriever=getattr(self.bot, "memory_retriever", None),
                 )
 
                 # Step 2: Add the current user message to the end

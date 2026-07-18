@@ -51,14 +51,18 @@ log = get_logger("working_memory")
 # Maximum Discord messages to fetch from channel history.
 MAX_HISTORY_MESSAGES = 20
 
-# Token budget for the history slice.
+# Token budget for the Discord history slice.
 # Full context budget breakdown (rough):
 #   System prompt (persona):        ~600 tokens
-#   Long-term memories (Day 4):   ~2,000 tokens (reserved, empty now)
-#   Working memory (THIS):         ~3,000 tokens  ← this constant
-#   Response (max_tokens):         ~2,048 tokens
-#   Total:                         ~7,648 tokens   (well under Gemini's 1M)
-HISTORY_TOKEN_BUDGET = 3_000
+#   Long-term memories (THIS DAY):  ~1,500 tokens
+#   Discord history (Layer 1):      ~2,500 tokens  ← reduced to fit Layer 2
+#   Response (max_tokens):          ~2,048 tokens
+#   Total:                          ~6,648 tokens   (well under Gemini's 1M)
+HISTORY_TOKEN_BUDGET = 2_500
+
+# Token budget for long-term memories (Layer 2).
+# Memories are short (1-3 sentences each), so 5 memories ≈ 500-800 tokens.
+MEMORY_TOKEN_BUDGET = 1_500
 
 # Rough token estimation: 1 token ≈ 4 characters
 CHARS_PER_TOKEN = 4
@@ -72,80 +76,110 @@ def _estimate_tokens(text: str) -> int:
 async def get_working_memory(
     channel: discord.TextChannel,
     current_message: discord.Message,
+    retriever=None,
 ) -> list[Message]:
     """
-    Fetch and format the recent message history from a Discord channel.
+    Assemble the full short + long-term context for an agent response.
 
-    This is the short-term context for the current conversation.
-    The current message itself is NOT included — the caller adds it.
+    Two-layer context (as of Day 4):
 
-    Algorithm:
-        1. Fetch up to MAX_HISTORY_MESSAGES messages BEFORE the current one.
-           (using before=current_message ensures we don't include it)
-        2. Reverse so oldest is first (LLMs expect chronological order).
-        3. Walk from OLDEST to NEWEST, accumulating tokens.
-        4. Stop when we'd exceed HISTORY_TOKEN_BUDGET.
-        5. Convert to our Message format.
+    Layer 1 — Short-term (Discord history):
+        Last N messages from the channel. Keeps current conversation coherent.
+
+    Layer 2 — Long-term (pgvector memories, if retriever provided):
+        Semantically similar past memories fetched from the DB.
+        Injected BEFORE the Discord history so recent messages take precedence.
+
+    Final message order (oldest content first, so LLM attends most to recent):
+        [long-term memories]    <- from pgvector (Layer 2)
+        [Discord history]       <- recent messages (Layer 1)
+        (current message is added by the caller, after this function returns)
 
     Args:
         channel:         The Discord channel to fetch history from.
         current_message: The message that triggered this response.
-                         Used as the cutoff point for history fetch.
+        retriever:       Optional MemoryRetriever for Layer 2 injection.
+                         If None, only Layer 1 is returned (backward compatible).
 
     Returns:
         List of Messages in chronological order (oldest first).
         Does NOT include the current user message.
     """
+    # -- Layer 1: Short-term Discord history ----------------------------------
     raw_messages: list[discord.Message] = []
 
-    # Fetch history BEFORE the current message (excludes it automatically)
     async for msg in channel.history(
         limit=MAX_HISTORY_MESSAGES,
         before=current_message,
     ):
-        # Skip empty messages (images-only, embeds-only, etc.)
         if not msg.content.strip():
             continue
         raw_messages.append(msg)
 
-    # Discord returns newest first — reverse for chronological order
-    raw_messages.reverse()
+    raw_messages.reverse()  # Discord returns newest first -> make oldest first
 
-    # Build Message objects within token budget
-    context: list[Message] = []
+    history_context: list[Message] = []
     token_count = 0
 
     for msg in raw_messages:
         tokens = _estimate_tokens(msg.content)
-
         if token_count + tokens > HISTORY_TOKEN_BUDGET:
             log.debug(
-                "working_memory_budget_reached",
-                messages_included=len(context),
-                messages_skipped=len(raw_messages) - len(context),
+                "working_memory_history_budget_reached",
+                messages_included=len(history_context),
+                messages_skipped=len(raw_messages) - len(history_context),
                 tokens_used=token_count,
             )
             break
-
-        # Determine role:
-        # - Bot messages are the "assistant" (previous agent replies)
-        # - Everything else is "user"
         role = MessageRole.ASSISTANT if msg.author.bot else MessageRole.USER
-
-        # Prefix non-bot messages with the author's display name.
-        # This helps the LLM distinguish between multiple humans in the channel.
         content = msg.content
         if not msg.author.bot:
             content = f"{msg.author.display_name}: {msg.content}"
-
-        context.append(Message(role=role, content=content))
+        history_context.append(Message(role=role, content=content))
         token_count += tokens
+
+    # -- Layer 2: Long-term semantic memories ---------------------------------
+    memory_context: list[Message] = []
+
+    if retriever is not None:
+        try:
+            # Search using the CURRENT user message as the query.
+            # This finds memories relevant to what the user just said.
+            memory_fragment = await retriever.search_for_prompt(
+                query=current_message.content,
+                top_k=5,
+            )
+            if memory_fragment:
+                # Inject memories as a USER message so they appear in the
+                # conversation history. Framed clearly so the LLM knows
+                # these are recalled memories, not new messages.
+                memory_context.append(
+                    Message(
+                        role=MessageRole.USER,
+                        content=memory_fragment,
+                    )
+                )
+                log.debug(
+                    "working_memory_memories_injected",
+                    fragment_tokens=_estimate_tokens(memory_fragment),
+                )
+        except Exception as exc:
+            # Memory retrieval is best-effort -- if it fails, continue without it.
+            # Never let a DB error block the bot from responding.
+            log.warning("working_memory_retrieval_failed", error=str(exc))
+
+    # Assemble final context: memories first, then Discord history
+    # (LLMs attend more to content near the END of the context)
+    full_context = memory_context + history_context
 
     log.debug(
         "working_memory_assembled",
         channel=channel.name,
-        messages=len(context),
-        tokens_estimated=token_count,
+        history_messages=len(history_context),
+        memory_messages=len(memory_context),
+        total_messages=len(full_context),
+        history_tokens_estimated=token_count,
     )
 
-    return context
+    return full_context
+
