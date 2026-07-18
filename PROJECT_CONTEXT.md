@@ -249,12 +249,23 @@ Personal AI Ecosystem/
 - `bot/client.py` — NexusBot class (discord.py 2.x async context manager)
 - `bot/personas.py` — System prompt personas for all 6 agents (Shikamaru, Edward, Korosensei, Senku, Morgans, Robin)
 - `bot/router.py` — Channel-to-agent routing dict with fallback to Shikamaru
-- `bot/memory.py` — WorkingMemory: fetches last 20 msgs, token budget 3000 tokens
+- `bot/memory.py` — WorkingMemory Layer 1: Discord history with token budget
 - `bot/cogs/conversation.py` — on_message natural chat handler with 2000-char chunking
 - `bot/cogs/commands.py` — !ask, !status, !agents, !nexus prefix commands
 - `main.py` — Async entry point (`uv run python main.py`)
 - `tests/unit/test_bot.py` — 36 tests: router, personas, token estimation, working memory
 - **76/76 total tests passed** (36 new + 40 existing)
+
+### Day 4 — Memory Foundation (Robin / pgvector) ✅ (2026-07-18)
+- `memory/db.py` — asyncpg connection pool + pgvector type codec registration
+- `memory/models.py` — MemoryEntry and MemorySearchResult Pydantic models
+- `memory/store.py` — MemoryStore CRUD: save (embed + insert), delete, list, count
+- `memory/retriever.py` — MemoryRetriever semantic search using `<=>` cosine distance
+- `bot/memory.py` — Updated to Layer 2: injects pgvector memories before Discord history
+- `bot/client.py` — DB pool init in setup_hook; close() for clean asyncpg shutdown
+- `bot/cogs/commands.py` — Added !remember and !memories commands
+- `tests/unit/test_memory.py` — 20 tests with mocked asyncpg pool (asynccontextmanager pattern)
+- **96/96 total tests passed** (20 new + 76 existing)
 
 ---
 
@@ -265,7 +276,7 @@ Personal AI Ecosystem/
 | ✅ 1 | Foundation: config, types, logging, exceptions, DB schema | Pydantic Settings, structlog, typed exceptions |
 | ✅ 2 | LLM Provider abstraction: Gemini, Groq, OpenRouter adapters + registry | Python Protocol, adapter pattern, failover, API mocking |
 | ✅ 3 | Discord bot: Nexus online, natural chat, !commands, working memory | Cogs, on_message, token budgeting, async generator mocking |
-| ⬜ 4 | Memory foundation (Robin) — pgvector store + retrieval | pgvector, embeddings, semantic search, CRUD |
+| ✅ 4 | Memory foundation (Robin) — pgvector store + retrieval | asyncpg, connection pool, cosine distance, Repository pattern |
 | ⬜ 5 | Orchestrator + Planner (Shikamaru) — `/plan today` works | Intent classification, structured output, asyncio |
 | ⬜ 6 | Learning Agent (Korosensei) — `/learn`, `/quiz`, `/revise` | Prompt engineering, context injection |
 | ⬜ 7 | Research Agent (Senku) — `/research` | Tool calling basics |
@@ -312,6 +323,19 @@ Personal AI Ecosystem/
 - **Async generator mocking** — `channel.history()` is `async for`; mock with `async def fake_history(): yield msg` pattern
 - **System prompts as personas** — no fine-tuning needed; same Gemini model becomes Edward or Korosensei purely through system prompt
 
+### Day 4 Concepts
+- **asyncpg vs psycopg2** — asyncpg is built for asyncio (non-blocking); psycopg2 is sync and would freeze the event loop; always use asyncpg in async bots
+- **Connection pooling** — pool of N connections lent via `async with pool.acquire() as conn:`; prevents queuing in concurrent async code; min_size=2 keeps connections warm
+- **pgvector codec registration** — asyncpg doesn't know the `vector` type natively; must register encoder/decoder via `conn.set_type_codec("vector", ...)` at startup
+- **Parameterized queries** — asyncpg uses `$1, $2` (PostgreSQL style), not `%s`; NEVER use f-strings in SQL — that's SQL injection
+- **`<=>` cosine distance operator** — pgvector's cosine distance; `ORDER BY embedding <=> $1::vector LIMIT 5` is the core semantic search query; lower score = more similar
+- **Cosine vs Euclidean distance** — cosine measures direction (meaning), Euclidean measures magnitude (length); text embeddings encode meaning in direction, not magnitude → use cosine
+- **RETRIEVAL_DOCUMENT vs RETRIEVAL_QUERY** — Gemini optimizes embedding vectors differently per task; DOCUMENT for storage, QUERY for search; wrong task type degrades recall
+- **Top-K vs threshold search** — top-K gives predictable context size; threshold is hard to tune; we do both: top-K with a loose max_score filter (0.7) as a sanity check
+- **Repository pattern** — MemoryStore hides all SQL/asyncpg; callers never touch the DB directly; if we swap PostgreSQL for SQLite, only the store changes
+- **Best-effort memory injection** — DB errors in memory retrieval are caught and logged; bot responds without memory rather than failing — resilience over completeness
+- **`async with asynccontextmanager`** — mocking asyncpg's pool.acquire() requires an async context manager; `@asynccontextmanager` + `async def` + `yield` creates one
+
 ---
 
 ## Key Patterns Implemented
@@ -333,6 +357,10 @@ Personal AI Ecosystem/
 | Channel Routing (Router Pattern) | `bot/router.py` |
 | Token Budget Assembly | `bot/memory.py` |
 | Persona via System Prompt | `bot/personas.py` |
+| Repository Pattern | `memory/store.py`, `memory/retriever.py` |
+| Connection Pool Singleton | `memory/db.py` |
+| pgvector Cosine Search | `memory/retriever.py` (`<=>` operator) |
+| Async Context Manager Mocking | `tests/unit/test_memory.py` |
 
 ---
 
