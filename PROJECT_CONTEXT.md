@@ -32,7 +32,9 @@
 | Decision | Choice | Reason |
 |---|---|---|
 | Hosting | Railway (free tier) | Always-on, Python-native, GitHub deploy |
-| Primary LLM | Gemini 2.0 Flash | Free, fast, 1M context, vision support |
+| Primary LLM (FAST tier) | Gemini 2.0 Flash | Free, fast, 1M context, vision support — all conversational responses |
+| Heavy LLM (HEAVY tier) | `nvidia/nemotron-3-ultra-550b-a55b:free` | MoE 550B/55B-active; ONLY for planning, deep research, code review — infrequent, high-reasoning |
+| Model tiering | `settings.default_model` / `settings.heavy_model` | Config-driven, swappable — agents never hardcode model names |
 | Embeddings | Gemini `text-embedding-004` | 768-dim, free, already have API key |
 | Database | Supabase (PostgreSQL + pgvector) | Free tier, managed, vector search built in |
 | Discord bot | `discord.py` | Python-native, async |
@@ -277,7 +279,7 @@ Personal AI Ecosystem/
 | ✅ 2 | LLM Provider abstraction: Gemini, Groq, OpenRouter adapters + registry | Python Protocol, adapter pattern, failover, API mocking |
 | ✅ 3 | Discord bot: Nexus online, natural chat, !commands, working memory | Cogs, on_message, token budgeting, async generator mocking |
 | ✅ 4 | Memory foundation (Robin) — pgvector store + retrieval | asyncpg, connection pool, cosine distance, Repository pattern |
-| ⬜ 5 | Orchestrator + Planner (Shikamaru) — `/plan today` works | Intent classification, structured output, asyncio |
+| ⬜ 5 | Orchestrator + Planner (Shikamaru) — `/plan today` works | Intent classification, structured output, model tiering (`heavy_model` for plan generation) |
 | ⬜ 6 | Learning Agent (Korosensei) — `/learn`, `/quiz`, `/revise` | Prompt engineering, context injection |
 | ⬜ 7 | Research Agent (Senku) — `/research` | Tool calling basics |
 | ⬜ 8 | Coding Agent (Edward) — `/review`, `/debug` | Multi-turn context management |
@@ -417,12 +419,23 @@ uv run black .
 6. **No LangChain, no LlamaIndex** — ever
 7. **uv for all Python commands** — `uv run pytest`, `uv sync`, never bare `pip`
 8. **End of each day = working, testable output** with passing test suite
+9. **Model tiering — implement on Day 5 (Shikamaru):**
+   - Add `heavy_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"` to `core/config.py` Settings
+   - Add model ID to `APPROVED_FREE_MODELS` in `providers/openrouter.py`
+   - Shikamaru's `/plan` command uses `settings.heavy_model`; conversation in `#planner` uses `settings.default_model`
+   - Senku's `/research` command (Day 7) also uses `settings.heavy_model`
+   - Edward's `/review` command (Day 8) also uses `settings.heavy_model`
+   - Natural Discord chat = ALWAYS `settings.default_model` (never heavy tier)
+   - Rule: if user expects to WAIT for quality output, use heavy. If real-time, use fast.
+10. **Architecture is not final** — if a better model emerges or rate limits are a problem in practice, update `heavy_model` in config and everything adapts automatically
 
 ---
 
 ## Important Notes
 
-- `DISCORD_GUILD_ID` still needs to be set in `.env` (do Step 5 above before Day 3)
+- `DISCORD_GUILD_ID` still needs to be set in `.env` before running the bot
+- `DATABASE_URL` (Supabase connection string) needed for Robin's memory features
 - `google-generativeai` package still installed but fully deprecated — we use `google-genai` now
 - `uv.lock` is committed — always run `uv sync` after pulling
 - Default model is `gemini-2.0-flash` (updated from 1.5-flash during Day 2)
+- **`heavy_model` not yet added to config** — planned for Day 5 (Shikamaru). Model: `nvidia/nemotron-3-ultra-550b-a55b:free` (MoE 550B/55B-active, OpenRouter free tier)
